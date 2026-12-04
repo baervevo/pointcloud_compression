@@ -24,6 +24,15 @@ def intersect_ray_box(
         inv_d = 1.0 / directions
         t0 = box_min * inv_d
         t1 = box_max * inv_d
+    # A ray with a zero direction component on an axis where a box bound
+    # is exactly zero computes 0 * inf -> NaN. That axis is then actually
+    # unconstrained: the position on it never moves, and it is exactly on
+    # the (boundary-inclusive) box bound that produced the NaN, so it is
+    # always within the slab. Treat it as imposing no limit.
+    unconstrained = np.isnan(t0) | np.isnan(t1)
+    if np.any(unconstrained):
+        t0 = np.where(unconstrained, -np.inf, t0)
+        t1 = np.where(unconstrained, np.inf, t1)
     tmin = np.minimum(t0, t1)
     tmax = np.maximum(t0, t1)
     t_near = np.max(tmin, axis=1)

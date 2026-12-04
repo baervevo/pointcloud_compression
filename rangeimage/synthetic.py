@@ -40,6 +40,12 @@ CYLINDERS = (
 _SHORT_OUTLIER_RANGE = (0.3, 1.0)
 _LONG_OUTLIER_RANGE = (15.0, 30.0)
 _MIN_RANGE = 0.05
+# Beyond this, a beam that would otherwise exit through a room wall
+# instead gets no return at all (real sensors have a finite max range).
+# The default room's far corners (~11.5m from the origin) exceed it, so
+# the demo's default scene genuinely has empty pixels in those
+# directions instead of only ever reporting a value.
+_DEFAULT_MAX_RANGE = 10.0
 
 
 def _cast_rays(directions: np.ndarray) -> np.ndarray:
@@ -71,12 +77,17 @@ def generate_synthetic_scene(
     noise_sigma: float = 0.02,
     outlier_fraction: float = 0.03,
     jitter_frac: float = 0.5,
+    max_range: float = _DEFAULT_MAX_RANGE,
     seed: int | None = None,
 ) -> np.ndarray:
     """Ray-cast a synthetic room scene on an oversampled angular grid.
 
-    Returns an (N, 3) array of XYZ points relative to the sensor, where
-    N = (width * oversample) * (height * oversample).
+    Returns an (M, 3) array of XYZ points relative to the sensor, where
+    M <= (width * oversample) * (height * oversample): rays whose first
+    clean scene surface is farther than `max_range` get no return at all
+    (dropped, not clamped), matching a real sensor's maximum range and
+    giving genuinely empty pixels after projection - not every direction
+    reports a value.
     """
     rng = np.random.default_rng(seed)
 
@@ -110,7 +121,10 @@ def generate_synthetic_scene(
         axis=1,
     )
 
-    distances = _cast_rays(directions)
+    clean_distances = _cast_rays(directions)
+    in_range = clean_distances <= max_range
+
+    distances = clean_distances
     if noise_sigma > 0:
         distances = distances + rng.normal(0.0, noise_sigma, size=n)
     distances = np.clip(distances, _MIN_RANGE, None)
@@ -123,4 +137,5 @@ def generate_synthetic_scene(
         short_vals = rng.uniform(*_SHORT_OUTLIER_RANGE, size=n_outliers)
         distances[outlier_idx] = np.where(is_long, long_vals, short_vals)
 
-    return distances[:, None] * directions
+    points = distances[:, None] * directions
+    return points[in_range]

@@ -61,3 +61,22 @@ def test_intersect_ray_cylinder_misses_wide_of_axis():
         directions, center_xy=(5.0, 0.0), radius=1.0, z_range=(-1.0, 1.0)
     )
     assert not hit[0]
+
+
+def test_intersect_ray_box_handles_zero_direction_on_zero_bound_axis():
+    # Box spans x in [0, 2] (a bound exactly at the origin's x=0 plane),
+    # y in [-1, 1], z in [-1, 1]. A ray with zero x-direction grazes along
+    # that x=0 face forever: x stays at 0, which is inside [0, 2], so the
+    # x-slab imposes no constraint and the hit is governed entirely by the
+    # y-slab (entering at y=-1, exiting at y=1). Naively this computes
+    # 1/0 -> inf and then 0.0 * inf -> NaN, which must not corrupt the
+    # other axes' real intersection.
+    directions = np.array([[0.0, 1.0, 0.0]])
+    t_near, t_far, hit = intersect_ray_box(
+        directions, box_min=np.array([0.0, -1.0, -1.0]), box_max=np.array([2.0, 1.0, 1.0])
+    )
+    assert not np.isnan(t_near[0])
+    assert not np.isnan(t_far[0])
+    assert hit[0]
+    assert np.isclose(t_near[0], -1.0)
+    assert np.isclose(t_far[0], 1.0)
