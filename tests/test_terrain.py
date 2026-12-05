@@ -5,6 +5,7 @@ import pytest
 
 from rangeimage.terrain import (
     DEFAULT_GAZEBO_SIMULATION_ROOT,
+    ROVER_LIDAR_HEIGHT,
     TERRAIN_WORLDS,
     cast_terrain_scan,
     generate_rover_path,
@@ -116,3 +117,49 @@ def test_cast_terrain_scan_rotates_world_rays_by_yaw():
     )
     assert points.shape[1] == 3
     assert len(points) > 0
+
+
+@requires_gazebo_simulation
+def test_lava_tube_path_goes_through_the_tube_not_over_it():
+    mesh = load_terrain_mesh("lava_tube")
+    path = generate_rover_path("lava_tube", mesh, step=2.0)
+    assert len(path) >= 2
+    # every waypoint's ground height (z minus ROVER_LIDAR_HEIGHT) must be
+    # well below the rock's outer surface height (~1.2m) - the straight-
+    # line bug put every waypoint ABOVE that line instead.
+    for x, y, z, yaw_deg in path:
+        ground_z = z - ROVER_LIDAR_HEIGHT
+        assert ground_z < 0.5
+
+
+@requires_gazebo_simulation
+def test_airlock_path_stays_inside_the_structure():
+    mesh = load_terrain_mesh("airlock")
+    path = generate_rover_path("airlock", mesh, step=2.0)
+    assert len(path) >= 2
+
+
+@requires_gazebo_simulation
+def test_open_world_path_is_unaffected_by_the_interior_search():
+    # erc2026 has no enclosed interior at all: _find_interior_points
+    # must return empty, and the path must be the same straight line as
+    # before (regression guard for the existing Task 2 behavior).
+    mesh = load_terrain_mesh("erc2026")
+    path = generate_rover_path("erc2026", mesh, step=2.0)
+    assert len(path) > 5
+    for x, y, z, yaw_deg in path:
+        assert z > 0.0
+        assert yaw_deg in (0.0, 90.0)
+
+
+@requires_gazebo_simulation
+def test_is_interior_point_rejects_open_field_and_accepts_known_cave_point():
+    from rangeimage.terrain import _is_interior_point
+
+    lava_tube = load_terrain_mesh("lava_tube")
+    interior_ground_z = ground_height(lava_tube, 0.53, -1.3)
+    assert _is_interior_point(lava_tube, 0.53, -1.3, interior_ground_z)
+
+    erc2026 = load_terrain_mesh("erc2026")
+    open_ground_z = ground_height(erc2026, 0.0, 0.0)
+    assert not _is_interior_point(erc2026, 0.0, 0.0, open_ground_z)

@@ -179,6 +179,96 @@ def _straight_line_across_footprint(
     return waypoints
 
 
+def _is_interior_point(
+    mesh: trimesh.Trimesh,
+    x: float,
+    y: float,
+    ground_z: float,
+    min_ceiling_height: float = 1.2,
+    max_ceiling_height: float = 5.0,
+) -> bool:
+    """Whether (x, y, ground_z) sits inside an enclosed, passable space:
+    a ceiling between `min_ceiling_height` and `max_ceiling_height`
+    above it. Real open-field points tested have no hit at all above
+    them; real cave/structure interior points have one at 1.5-1.9m.
+    `min_ceiling_height` exists because raw terrain mesh triangulation
+    noise can put a second surface a few centimeters above the first
+    (e.g. a found-but-rejected erc2026 candidate had a 0.12m "ceiling") -
+    not a passable gap, just noise; a real passage has enough clearance
+    for the rover to physically fit.
+    """
+    origin = np.array([[x, y, ground_z + 0.1]])
+    direction = np.array([[0.0, 0.0, 1.0]])
+    locations, index_ray, _ = mesh.ray.intersects_location(origin, direction, multiple_hits=False)
+    if len(index_ray) == 0:
+        return False
+    clearance = locations[0, 2] - ground_z
+    return bool(min_ceiling_height <= clearance <= max_ceiling_height)
+
+
+def _find_interior_points(
+    mesh: trimesh.Trimesh, step: float
+) -> list[tuple[float, float, float]]:
+    """Grid-sample the mesh's XY footprint for walkable, enclosed points.
+
+    Empty for a world with no enclosed interior at all (every candidate
+    either has no ground beneath it or no ceiling above it) - that's
+    the signal `generate_rover_path` uses to fall back to the straight
+    line instead.
+    """
+    (xmin, ymin, _), (xmax, ymax, _) = mesh.bounds
+    grid_step = min(step / 4, 0.5)
+
+    found = []
+    for x in np.arange(xmin, xmax + grid_step, grid_step):
+        for y in np.arange(ymin, ymax + grid_step, grid_step):
+            ground_z = ground_height(mesh, float(x), float(y))
+            if ground_z is None:
+                continue
+            if _is_interior_point(mesh, float(x), float(y), ground_z):
+                found.append((float(x), float(y), ground_z))
+    return found
+
+
+def _order_by_nearest_neighbor(
+    points: list[tuple[float, float, float]]
+) -> list[tuple[float, float, float]]:
+    """Greedy nearest-neighbor chain, starting from the point closest
+    to the origin - a cheap, good-enough traversal order for the small
+    point sets an enclosed structure's interior produces.
+    """
+    remaining = list(points)
+    start_idx = min(range(len(remaining)), key=lambda i: remaining[i][0] ** 2 + remaining[i][1] ** 2)
+    ordered = [remaining.pop(start_idx)]
+    while remaining:
+        last = ordered[-1]
+        next_idx = min(
+            range(len(remaining)),
+            key=lambda i: (remaining[i][0] - last[0]) ** 2 + (remaining[i][1] - last[1]) ** 2,
+        )
+        ordered.append(remaining.pop(next_idx))
+    return ordered
+
+
+def _xy_yaw_from_ordered_points(
+    points: list[tuple[float, float, float]]
+) -> list[tuple[float, float, float]]:
+    """(x, y, yaw_deg) triples from an ordered point chain; yaw is the
+    heading to the next point (the last point repeats its predecessor's
+    heading, or 0 for a single-point chain)."""
+    xy_yaw = []
+    for i, (x, y, _) in enumerate(points):
+        if i + 1 < len(points):
+            nx, ny, _ = points[i + 1]
+        elif i > 0:
+            nx, ny = x + (x - points[i - 1][0]), y + (y - points[i - 1][1])
+        else:
+            nx, ny = x, y
+        yaw_deg = float(np.degrees(np.arctan2(ny - y, nx - x))) if (nx, ny) != (x, y) else 0.0
+        xy_yaw.append((x, y, yaw_deg))
+    return xy_yaw
+
+
 def generate_rover_path(
     world: str,
     mesh: trimesh.Trimesh,
@@ -186,8 +276,10 @@ def generate_rover_path(
     gazebo_simulation_root: Path = DEFAULT_GAZEBO_SIMULATION_ROOT,
 ) -> list[tuple[float, float, float, float]]:
     """A driving path across `world`: a real surveyed loop where one
-    exists (`arc2026`'s course-boundary centerline), a straight line
-    across the footprint's longer axis otherwise.
+    exists (`arc2026`'s course-boundary centerline); an interior-point
+    search when the world has an enclosed structure (a passage with a
+    ceiling, not just open sky above); a straight line across the
+    footprint's longer axis otherwise.
 
     Each waypoint is `(x, y, z, yaw_deg)`; `z` is `ground_height(...) +
     ROVER_LIDAR_HEIGHT`. Waypoints where `ground_height` finds no
@@ -203,7 +295,12 @@ def generate_rover_path(
         vertices = np.array([[float(v) for v in line.split(",")] for line in data_lines])
         xy_yaw = _resample_closed_polygon(vertices, step)
     else:
-        xy_yaw = _straight_line_across_footprint(mesh, step)
+        interior_points = _find_interior_points(mesh, step)
+        if interior_points:
+            ordered = _order_by_nearest_neighbor(interior_points)
+            xy_yaw = _xy_yaw_from_ordered_points(ordered)
+        else:
+            xy_yaw = _straight_line_across_footprint(mesh, step)
 
     path = []
     for x, y, yaw_deg in xy_yaw:
