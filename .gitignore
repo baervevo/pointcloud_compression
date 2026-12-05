@@ -6,5 +6,5 @@ output/
 .superpowers/
 *.egg-info/
 runs/
-checkpoint.pt
+checkpoint*.pt
 terrain_output/
