@@ -48,3 +48,17 @@ def test_project_reconstruct_round_trip_matches_original_pixel():
 
     assert reconstructed.shape == (1, 3)
     assert np.allclose(reconstructed[0], point, atol=1e-6)
+
+
+def test_reconstruct_vertex_map_matches_sparse_reconstruction():
+    image = np.full((HEIGHT, WIDTH), np.nan)
+    image[5, 10] = 12.0
+    image[3, 20] = 8.0
+    from rangeimage.reconstruction import reconstruct_vertex_map
+    vmap = reconstruct_vertex_map(image, WIDTH, HEIGHT, H_FOV, V_FOV)
+    assert vmap.shape == (HEIGHT, WIDTH, 3)
+    assert np.all(np.isnan(vmap[0, 0]))
+    sparse = reconstruct_point_cloud(image, WIDTH, HEIGHT, H_FOV, V_FOV)
+    assert np.allclose(vmap[5, 10], sparse[0], atol=1e-9) or np.allclose(
+        vmap[5, 10], sparse[1], atol=1e-9
+    )
