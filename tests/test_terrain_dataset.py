@@ -36,3 +36,23 @@ def test_terrain_dataset_composes_multiple_worlds():
 def test_terrain_dataset_same_index_is_deterministic():
     dataset = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16)
     assert torch.equal(dataset[0], dataset[0])
+
+
+@requires_gazebo_simulation
+def test_terrain_dataset_default_v_fov_is_cropped_not_the_full_sensor_spec():
+    from rangeimage.terrain import LIVOX_MID360_V_FOV
+
+    dataset = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16)
+    assert dataset.v_fov == (-7.0, 15.0)
+    assert dataset.v_fov != LIVOX_MID360_V_FOV
+
+
+@requires_gazebo_simulation
+def test_terrain_dataset_v_fov_is_overridable():
+    from rangeimage.terrain import LIVOX_MID360_V_FOV
+
+    dataset = TerrainRangeImageDataset(
+        worlds=("erc2026",), width=80, height=16, v_fov=LIVOX_MID360_V_FOV
+    )
+    sample = dataset[0]
+    assert sample.shape == (5, 16, 80)

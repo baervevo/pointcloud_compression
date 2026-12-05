@@ -18,7 +18,6 @@ from rangeimage.channels import build_multichannel_image
 from rangeimage.terrain import (
     DEFAULT_GAZEBO_SIMULATION_ROOT,
     LIVOX_MID360_H_FOV,
-    LIVOX_MID360_V_FOV,
     cast_terrain_scan,
     generate_rover_path,
     load_terrain_mesh,
@@ -34,11 +33,20 @@ class TerrainRangeImageDataset(Dataset):
         width: int = 320,
         height: int = 64,
         base_seed: int = 0,
+        v_fov: tuple[float, float] = (-7.0, 15.0),
         gazebo_simulation_root: Path = DEFAULT_GAZEBO_SIMULATION_ROOT,
     ) -> None:
+        """`v_fov` defaults to the empirically-verified informative band
+        (real max hit elevation measured at 12.9 degrees across the open
+        worlds), not the sensor's full `LIVOX_MID360_V_FOV` - training
+        images would otherwise spend most of their rows on permanently
+        empty sky. `cast_terrain_scan`'s own default stays the full
+        sensor spec; only this dataset narrows it.
+        """
         self.width = width
         self.height = height
         self.base_seed = base_seed
+        self.v_fov = v_fov
 
         self._meshes = {}
         self._flat_index: list[tuple[str, tuple[float, float, float, float]]] = []
@@ -61,7 +69,7 @@ class TerrainRangeImageDataset(Dataset):
             self.width,
             self.height,
             h_fov=LIVOX_MID360_H_FOV,
-            v_fov=LIVOX_MID360_V_FOV,
+            v_fov=self.v_fov,
             seed=self.base_seed + index,
         )
         image = build_multichannel_image(
@@ -69,7 +77,7 @@ class TerrainRangeImageDataset(Dataset):
             self.width,
             self.height,
             LIVOX_MID360_H_FOV,
-            LIVOX_MID360_V_FOV,
+            self.v_fov,
             channels=_CHANNELS,
         )
         image = np.nan_to_num(image, nan=0.0)
