@@ -30,3 +30,61 @@ def test_train_runs_and_logs(tmp_path):
     assert checkpoint_path.exists()
     state_dict = torch.load(checkpoint_path, weights_only=True)
     assert "encoder.0.weight" in state_dict
+
+
+def test_train_logs_same_visualization_sample_every_epoch(tmp_path):
+    # Watching reconstruction quality improve requires watching the
+    # *same* input across epochs - a reshuffled sample every epoch
+    # makes it impossible to tell real improvement from an easier or
+    # harder random draw.
+    from tensorboard.backend.event_processing import event_accumulator
+
+    log_dir = tmp_path / "runs"
+    train(
+        width=20,
+        height=8,
+        num_samples=16,  # >> batch_size: a coincidental identical
+        batch_size=2,  # reshuffled batch would be astronomically rare
+        epochs=3,
+        latent_channels=4,
+        log_dir=str(log_dir),
+        checkpoint_path=str(tmp_path / "checkpoint.pt"),
+        seed=0,
+    )
+
+    ea = event_accumulator.EventAccumulator(
+        str(log_dir), size_guidance={"images": 0}
+    )
+    ea.Reload()
+    images = ea.Images("reconstruction/range_original")
+    assert len(images) == 3
+    payloads = {img.encoded_image_string for img in images}
+    assert len(payloads) == 1, "the logged input sample changed across epochs"
+
+
+def test_train_is_reproducible_with_same_seed(tmp_path):
+    kwargs = dict(
+        width=20,
+        height=8,
+        num_samples=8,
+        batch_size=2,
+        epochs=2,
+        latent_channels=4,
+        seed=0,
+    )
+    loss_a = train(
+        log_dir=str(tmp_path / "runs_a"),
+        checkpoint_path=str(tmp_path / "ckpt_a.pt"),
+        **kwargs,
+    )
+    loss_b = train(
+        log_dir=str(tmp_path / "runs_b"),
+        checkpoint_path=str(tmp_path / "ckpt_b.pt"),
+        **kwargs,
+    )
+    assert loss_a == loss_b
+
+    state_a = torch.load(tmp_path / "ckpt_a.pt", weights_only=True)
+    state_b = torch.load(tmp_path / "ckpt_b.pt", weights_only=True)
+    for key in state_a:
+        assert torch.equal(state_a[key], state_b[key]), key

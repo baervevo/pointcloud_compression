@@ -44,10 +44,16 @@ def train(
     seed: int = 0,
 ) -> float:
     """Train the autoencoder; returns the final epoch's mean loss."""
+    torch.manual_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     dataset = RangeImageDataset(width, height, num_samples, base_seed=seed)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+    # One fixed sample, drawn once: watching reconstruction quality
+    # change over epochs requires watching the *same* input each time,
+    # not a freshly reshuffled batch that could just be an easier or
+    # harder draw.
+    visualization_batch = next(iter(DataLoader(dataset, batch_size=batch_size))).to(device)
 
     model = RangeImageAutoencoder(in_channels=5, latent_channels=latent_channels).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
@@ -77,12 +83,11 @@ def train(
             if param.grad is not None:
                 writer.add_histogram(f"grads/{name}", param.grad, epoch)
 
-        sample_batch = next(iter(loader)).to(device)
         with torch.no_grad():
-            sample_recon, _ = model(sample_batch)
+            sample_recon, _ = model(visualization_batch)
         writer.add_images(
             "reconstruction/range_original",
-            _normalize_for_display(sample_batch[:, 0:1]),
+            _normalize_for_display(visualization_batch[:, 0:1]),
             epoch,
         )
         writer.add_images(
