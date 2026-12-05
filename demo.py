@@ -1,11 +1,13 @@
 """Runnable demo: synthetic scene -> range image -> reconstruction.
 
-Produces four static PNG figures under an output directory:
+Produces five static PNG figures under an output directory:
 
 1. The original synthetic point cloud, colored by range.
-2. The range image, with vs. without MAD outlier rejection, side by side.
+2. The range image, with vs. without MAD outlier rejection, side by
+   side, plus an absolute-difference panel.
 3. The reconstructed (post round-trip) point cloud vs. the original.
 4. A per-pixel occupancy histogram (raw points aggregated per pixel).
+5. The estimated surface normals, as an RGB normal map.
 
 Usage: ``python demo.py [--output-dir output] [--width 180] [--height 64]``
 """
@@ -22,6 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from rangeimage.channels import normals_channel
 from rangeimage.projection import DEFAULT_H_FOV, DEFAULT_V_FOV, project_to_range_image
 from rangeimage.reconstruction import reconstruct_point_cloud
 from rangeimage.synthetic import generate_synthetic_scene
@@ -123,6 +126,22 @@ def _save_occupancy_histogram_figure(counts: np.ndarray, path: Path) -> None:
     plt.close(fig)
 
 
+def _save_normals_figure(normals: np.ndarray, path: Path) -> None:
+    # Standard normal-map convention: each unit XYZ component maps from
+    # [-1, 1] to [0, 1] for RGB display. NaN (undefined - the pixel or a
+    # neighbor used in its gradient was empty) maps to black via
+    # nan_to_num, matching the "black = empty/undefined" convention
+    # already used by the range image figure.
+    rgb = np.nan_to_num((normals + 1.0) / 2.0, nan=0.0)
+    fig, ax = plt.subplots(figsize=(10, 4))
+    ax.imshow(rgb, aspect="auto")
+    ax.set_title("Estimated surface normals (RGB = XYZ mapped to [0,1], black = undefined)")
+    ax.set_xlabel("column (azimuth)")
+    ax.set_ylabel("row (elevation)")
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def main(
     output_dir: str = "output",
     width: int = 180,
@@ -135,7 +154,7 @@ def main(
     k: float = 3.5,
     seed: int | None = 0,
 ) -> list[str]:
-    """Run the full pipeline and save the four demo figures.
+    """Run the full pipeline and save the five demo figures.
 
     Returns the list of saved figure paths (as strings), in order.
     """
@@ -158,6 +177,7 @@ def main(
     )
     range_image_without = project_to_range_image(points, width, height, h_fov, v_fov, k=None)
     reconstructed = reconstruct_point_cloud(range_image_with, width, height, h_fov, v_fov)
+    normals = normals_channel(range_image_with, counts, h_fov, v_fov)
 
     saved_paths = []
 
@@ -176,6 +196,10 @@ def main(
     path4 = out_dir / "04_occupancy_histogram.png"
     _save_occupancy_histogram_figure(counts, path4)
     saved_paths.append(path4)
+
+    path5 = out_dir / "05_normals.png"
+    _save_normals_figure(normals, path5)
+    saved_paths.append(path5)
 
     return [str(p) for p in saved_paths]
 
