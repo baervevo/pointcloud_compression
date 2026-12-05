@@ -5,6 +5,7 @@ import pytest
 from rangeimage.terrain import (
     DEFAULT_GAZEBO_SIMULATION_ROOT,
     TERRAIN_WORLDS,
+    generate_rover_path,
     ground_height,
     load_terrain_mesh,
 )
@@ -45,3 +46,30 @@ def test_ground_height_finds_cave_floor_not_roof():
 def test_ground_height_none_far_outside_mesh():
     mesh = load_terrain_mesh("erc2026")
     assert ground_height(mesh, 10_000.0, 10_000.0) is None
+
+
+@requires_gazebo_simulation
+def test_arc2026_path_is_a_closed_loop_from_the_real_course_boundary():
+    mesh = load_terrain_mesh("arc2026")
+    path = generate_rover_path("arc2026", mesh, step=2.0)
+    assert len(path) > 10
+    first, last = path[0], path[-1]
+    distance = ((first[0] - last[0]) ** 2 + (first[1] - last[1]) ** 2) ** 0.5
+    assert distance < 5.0  # closes back near where it started
+
+
+@requires_gazebo_simulation
+def test_erc2026_path_is_a_straight_line_across_the_footprint():
+    mesh = load_terrain_mesh("erc2026")
+    path = generate_rover_path("erc2026", mesh, step=2.0)
+    assert len(path) > 5
+    for x, y, z, yaw_deg in path:
+        assert z > 0.0  # ground height (near 0 here) + ROVER_LIDAR_HEIGHT
+
+
+@requires_gazebo_simulation
+def test_generate_rover_path_step_controls_waypoint_count():
+    mesh = load_terrain_mesh("erc2026")
+    coarse = generate_rover_path("erc2026", mesh, step=10.0)
+    fine = generate_rover_path("erc2026", mesh, step=2.0)
+    assert len(fine) > len(coarse)

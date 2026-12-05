@@ -120,3 +120,92 @@ def ground_height(
         return None
 
     return float(np.min(locations[walkable, 2]))
+
+
+def _resample_closed_polygon(
+    vertices: np.ndarray, step: float
+) -> list[tuple[float, float, float]]:
+    """Points every `step` meters of arc length around a closed polygon.
+
+    Returns (x, y, yaw_deg) triples; `yaw_deg` is the heading of travel
+    at that point (toward the next polygon vertex along the segment it
+    falls on).
+    """
+    next_vertices = np.roll(vertices, -1, axis=0)
+    segment_vectors = next_vertices - vertices
+    segment_lengths = np.linalg.norm(segment_vectors, axis=1)
+    cumulative_start = np.concatenate([[0.0], np.cumsum(segment_lengths)[:-1]])
+    perimeter = float(np.sum(segment_lengths))
+
+    waypoints = []
+    n_steps = int(perimeter // step) + 1
+    for i in range(n_steps):
+        s = (i * step) % perimeter
+        segment_idx = int(np.searchsorted(cumulative_start, s, side="right")) - 1
+        segment_idx = max(0, min(segment_idx, len(vertices) - 1))
+        local_s = s - cumulative_start[segment_idx]
+        length = segment_lengths[segment_idx]
+        t = local_s / length if length > 0 else 0.0
+        point = vertices[segment_idx] + t * segment_vectors[segment_idx]
+        yaw_deg = np.degrees(
+            np.arctan2(segment_vectors[segment_idx, 1], segment_vectors[segment_idx, 0])
+        )
+        waypoints.append((float(point[0]), float(point[1]), float(yaw_deg)))
+    return waypoints
+
+
+def _straight_line_across_footprint(
+    mesh: trimesh.Trimesh, step: float
+) -> list[tuple[float, float, float]]:
+    """Points every `step` meters along the longer axis of mesh's XY footprint."""
+    (xmin, ymin, _), (xmax, ymax, _) = mesh.bounds
+    x_span, y_span = xmax - xmin, ymax - ymin
+
+    waypoints = []
+    n_steps = int(max(x_span, y_span) // step) + 1
+    if x_span >= y_span:
+        y = (ymin + ymax) / 2.0
+        for i in range(n_steps):
+            x = xmin + i * step
+            waypoints.append((float(x), float(y), 0.0))
+    else:
+        x = (xmin + xmax) / 2.0
+        for i in range(n_steps):
+            y = ymin + i * step
+            waypoints.append((float(x), float(y), 90.0))
+    return waypoints
+
+
+def generate_rover_path(
+    world: str,
+    mesh: trimesh.Trimesh,
+    step: float = 2.0,
+    gazebo_simulation_root: Path = DEFAULT_GAZEBO_SIMULATION_ROOT,
+) -> list[tuple[float, float, float, float]]:
+    """A driving path across `world`: a real surveyed loop where one
+    exists (`arc2026`'s course-boundary centerline), a straight line
+    across the footprint's longer axis otherwise.
+
+    Each waypoint is `(x, y, z, yaw_deg)`; `z` is `ground_height(...) +
+    ROVER_LIDAR_HEIGHT`. Waypoints where `ground_height` finds no
+    walkable surface are dropped.
+    """
+    if world == "arc2026":
+        fence_path = gazebo_simulation_root / "scorpio_sim_worlds/models/arc2026/fence_area.csv"
+        data_lines = [
+            line
+            for line in fence_path.read_text().splitlines()
+            if line.strip() and not line.startswith("#")
+        ][1:]  # drop the "x,y" header, comments already excluded
+        vertices = np.array([[float(v) for v in line.split(",")] for line in data_lines])
+        xy_yaw = _resample_closed_polygon(vertices, step)
+    else:
+        xy_yaw = _straight_line_across_footprint(mesh, step)
+
+    path = []
+    for x, y, yaw_deg in xy_yaw:
+        height = ground_height(mesh, x, y)
+        if height is None:
+            continue
+        path.append((x, y, height + ROVER_LIDAR_HEIGHT, yaw_deg))
+    return path
