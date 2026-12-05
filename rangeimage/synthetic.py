@@ -17,6 +17,7 @@ import numpy as np
 from rangeimage.geometry import azimuth_elevation_for_pixel
 from rangeimage.projection import DEFAULT_H_FOV, DEFAULT_V_FOV
 from rangeimage.scene_geometry import intersect_ray_box, intersect_ray_cylinder
+from rangeimage.sensor_noise import apply_sensor_noise
 
 # Default room: floor/ceiling/walls as one axis-aligned box, sensor at
 # the origin, well inside it.
@@ -37,9 +38,6 @@ CYLINDERS = (
     ((-2.0, 5.5), 0.9, (-1.8, 1.2)),
 )
 
-_SHORT_OUTLIER_RANGE = (0.3, 1.0)
-_LONG_OUTLIER_RANGE = (15.0, 30.0)
-_MIN_RANGE = 0.05
 # Beyond this, a beam that would otherwise exit through a room wall
 # instead gets no return at all (real sensors have a finite max range).
 # The default room's far corners (~11.5m from the origin) exceed it, so
@@ -122,20 +120,6 @@ def generate_synthetic_scene(
     )
 
     clean_distances = _cast_rays(directions)
-    in_range = clean_distances <= max_range
-
-    distances = clean_distances
-    if noise_sigma > 0:
-        distances = distances + rng.normal(0.0, noise_sigma, size=n)
-    distances = np.clip(distances, _MIN_RANGE, None)
-
-    n_outliers = int(round(outlier_fraction * n))
-    if n_outliers > 0:
-        outlier_idx = rng.choice(n, size=n_outliers, replace=False)
-        is_long = rng.random(n_outliers) < 0.5
-        long_vals = rng.uniform(*_LONG_OUTLIER_RANGE, size=n_outliers)
-        short_vals = rng.uniform(*_SHORT_OUTLIER_RANGE, size=n_outliers)
-        distances[outlier_idx] = np.where(is_long, long_vals, short_vals)
-
-    points = distances[:, None] * directions
-    return points[in_range]
+    return apply_sensor_noise(
+        clean_distances, directions, rng, noise_sigma, outlier_fraction, max_range
+    )

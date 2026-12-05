@@ -23,6 +23,9 @@ import numpy as np
 import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
+from rangeimage.geometry import azimuth_elevation_for_pixel
+from rangeimage.sensor_noise import apply_sensor_noise
+
 DEFAULT_GAZEBO_SIMULATION_ROOT = Path("~/git/core/gazebo_simulation").expanduser()
 
 # World name -> mesh pieces, each (path relative to the root, pose).
@@ -209,3 +212,87 @@ def generate_rover_path(
             continue
         path.append((x, y, height + ROVER_LIDAR_HEIGHT, yaw_deg))
     return path
+
+
+def _rotate_about_z(directions: np.ndarray, yaw_deg: float) -> np.ndarray:
+    yaw = np.radians(yaw_deg)
+    c, s = np.cos(yaw), np.sin(yaw)
+    x, y, z = directions[:, 0], directions[:, 1], directions[:, 2]
+    return np.stack([c * x - s * y, s * x + c * y, z], axis=1)
+
+
+def cast_terrain_scan(
+    mesh: trimesh.Trimesh,
+    pose: tuple[float, float, float, float],
+    width: int,
+    height: int,
+    h_fov: tuple[float, float] = LIVOX_MID360_H_FOV,
+    v_fov: tuple[float, float] = LIVOX_MID360_V_FOV,
+    h_oversample: int = 4,
+    v_oversample: int = 1,
+    noise_sigma: float = 0.02,
+    outlier_fraction: float = 0.03,
+    jitter_frac: float = 0.5,
+    max_range: float = LIVOX_MID360_MAX_RANGE,
+    seed: int | None = None,
+) -> np.ndarray:
+    """Cast a Mid-360-spec scan from `pose` against `mesh`.
+
+    `pose` is `(x, y, z, yaw_deg)` in the mesh's own coordinate frame.
+    `h_oversample`/`v_oversample` are independent (unlike
+    `generate_synthetic_scene`'s single shared `oversample`): a real
+    Livox has a fixed 64 physical beam lines, which cannot be
+    oversampled the way azimuth angle can, so `v_oversample` defaults
+    to 1 - `width=320, height=64, h_oversample=4, v_oversample=1`
+    reproduces the real 1280x64 raycast grid exactly.
+
+    Returns sensor-relative XYZ points (same convention as
+    `generate_synthetic_scene`), not world-frame ones.
+    """
+    rng = np.random.default_rng(seed)
+
+    width_os = width * h_oversample
+    height_os = height * v_oversample
+    row_grid, col_grid = np.meshgrid(
+        np.arange(height_os), np.arange(width_os), indexing="ij"
+    )
+    rows = row_grid.ravel()
+    cols = col_grid.ravel()
+
+    azimuth_deg, elevation_deg = azimuth_elevation_for_pixel(
+        rows, cols, width_os, height_os, h_fov, v_fov
+    )
+
+    h_bin = (h_fov[1] - h_fov[0]) / width_os
+    v_bin = (v_fov[1] - v_fov[0]) / height_os
+    n = azimuth_deg.shape[0]
+    azimuth_deg = azimuth_deg + rng.uniform(-0.5, 0.5, size=n) * jitter_frac * h_bin
+    elevation_deg = elevation_deg + rng.uniform(-0.5, 0.5, size=n) * jitter_frac * v_bin
+    elevation_deg = np.clip(elevation_deg, v_fov[0], v_fov[1])
+
+    az_r = np.radians(azimuth_deg)
+    el_r = np.radians(elevation_deg)
+    local_directions = np.stack(
+        [
+            np.cos(el_r) * np.cos(az_r),
+            np.cos(el_r) * np.sin(az_r),
+            np.sin(el_r),
+        ],
+        axis=1,
+    )
+
+    x, y, z, yaw_deg = pose
+    position = np.array([x, y, z])
+    world_directions = _rotate_about_z(local_directions, yaw_deg)
+    world_origins = np.tile(position, (n, 1))
+
+    locations, index_ray, _ = mesh.ray.intersects_location(
+        world_origins, world_directions, multiple_hits=False
+    )
+    clean_distances = np.full(n, np.inf)
+    if len(index_ray) > 0:
+        clean_distances[index_ray] = np.linalg.norm(locations - position, axis=1)
+
+    return apply_sensor_noise(
+        clean_distances, local_directions, rng, noise_sigma, outlier_fraction, max_range
+    )
