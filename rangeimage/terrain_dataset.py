@@ -18,6 +18,7 @@ from rangeimage.channels import build_multichannel_image
 from rangeimage.terrain import (
     DEFAULT_GAZEBO_SIMULATION_ROOT,
     LIVOX_MID360_H_FOV,
+    LIVOX_MID360_V_FOV,
     cast_terrain_scan,
     generate_rover_path,
     load_terrain_mesh,
@@ -33,20 +34,26 @@ class TerrainRangeImageDataset(Dataset):
         width: int = 320,
         height: int = 64,
         base_seed: int = 0,
-        v_fov: tuple[float, float] = (-7.0, 15.0),
+        v_fov: tuple[float, float] | None = None,
+        v_fov_margin_deg: float = 3.0,
         gazebo_simulation_root: Path = DEFAULT_GAZEBO_SIMULATION_ROOT,
     ) -> None:
-        """`v_fov` defaults to the empirically-verified informative band
-        (real max hit elevation measured at 12.9 degrees across the open
-        worlds), not the sensor's full `LIVOX_MID360_V_FOV` - training
-        images would otherwise spend most of their rows on permanently
-        empty sky. `cast_terrain_scan`'s own default stays the full
-        sensor spec; only this dataset narrows it.
+        """`v_fov`, left `None`, is measured from the requested worlds'
+        own real driving paths rather than guessed once from a few
+        worlds: a flat, open world's real max hit elevation is a few
+        degrees (so its images crop out the permanently-empty upper
+        FOV), while a world with real nearby structure (e.g.
+        `arch2025`'s rock formation, hit up to ~52 degrees near the end
+        of its path) keeps enough of the FOV to cover it instead of
+        silently clipping real signal - a fixed global crop got this
+        wrong for `arch2025` specifically (measured 51.8 degrees against
+        a hardcoded 15-degree default). `cast_terrain_scan`'s own
+        default stays the full sensor spec; only this dataset narrows
+        it, and only by what the requested worlds actually need.
         """
         self.width = width
         self.height = height
         self.base_seed = base_seed
-        self.v_fov = v_fov
 
         self._meshes = {}
         self._flat_index: list[tuple[str, tuple[float, float, float, float]]] = []
@@ -55,6 +62,33 @@ class TerrainRangeImageDataset(Dataset):
             self._meshes[world] = mesh
             path = generate_rover_path(world, mesh, gazebo_simulation_root=gazebo_simulation_root)
             self._flat_index.extend((world, pose) for pose in path)
+
+        self.v_fov = (
+            v_fov if v_fov is not None else self._auto_compute_v_fov(v_fov_margin_deg)
+        )
+
+    def _auto_compute_v_fov(self, margin_deg: float) -> tuple[float, float]:
+        max_elevation_deg = LIVOX_MID360_V_FOV[0]
+        for world, pose in self._flat_index:
+            mesh = self._meshes[world]
+            points = cast_terrain_scan(
+                mesh,
+                pose,
+                self.width,
+                self.height,
+                h_fov=LIVOX_MID360_H_FOV,
+                v_fov=LIVOX_MID360_V_FOV,
+                noise_sigma=0.0,
+                outlier_fraction=0.0,
+                seed=0,
+            )
+            if len(points) == 0:
+                continue
+            elevation_deg = np.degrees(np.arcsin(points[:, 2] / np.linalg.norm(points, axis=1)))
+            max_elevation_deg = max(max_elevation_deg, float(elevation_deg.max()))
+
+        upper = min(max_elevation_deg + margin_deg, LIVOX_MID360_V_FOV[1])
+        return (LIVOX_MID360_V_FOV[0], upper)
 
     def __len__(self) -> int:
         return len(self._flat_index)

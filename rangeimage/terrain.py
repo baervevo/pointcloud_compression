@@ -215,9 +215,15 @@ def _find_interior_points(
     either has no ground beneath it or no ceiling above it) - that's
     the signal `generate_rover_path` uses to fall back to the straight
     line instead.
+
+    Resolution scales with `step` like the straight-line/polygon paths'
+    spacing does (a caller asking for a coarser `step` gets a coarser,
+    faster search); the `0.1` floor only guards against a pathologically
+    tiny `step` making this grid-search the bbox at a prohibitive
+    resolution, it does not cap `step`'s effect in the other direction.
     """
     (xmin, ymin, _), (xmax, ymax, _) = mesh.bounds
-    grid_step = min(step / 4, 0.5)
+    grid_step = max(step / 4, 0.1)
 
     found = []
     for x in np.arange(xmin, xmax + grid_step, grid_step):

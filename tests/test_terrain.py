@@ -163,3 +163,16 @@ def test_is_interior_point_rejects_open_field_and_accepts_known_cave_point():
     erc2026 = load_terrain_mesh("erc2026")
     open_ground_z = ground_height(erc2026, 0.0, 0.0)
     assert not _is_interior_point(erc2026, 0.0, 0.0, open_ground_z)
+
+
+@requires_gazebo_simulation
+def test_interior_point_grid_resolution_scales_with_step():
+    # A caller's `step` must actually control the interior search's
+    # resolution like it does for the straight-line/polygon paths -
+    # previously it floored at 0.5m regardless of how large `step` got,
+    # so any two values >= 2.0 (e.g. 2.0 and 10.0) silently produced the
+    # identical path.
+    mesh = load_terrain_mesh("lava_tube")
+    coarse = generate_rover_path("lava_tube", mesh, step=10.0)
+    fine = generate_rover_path("lava_tube", mesh, step=2.0)
+    assert len(fine) > len(coarse)

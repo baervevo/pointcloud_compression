@@ -39,12 +39,25 @@ def test_terrain_dataset_same_index_is_deterministic():
 
 
 @requires_gazebo_simulation
-def test_terrain_dataset_default_v_fov_is_cropped_not_the_full_sensor_spec():
+def test_terrain_dataset_auto_v_fov_is_tighter_for_a_flat_world():
+    # erc2026's real driving path never hits anything above ~6.4 degrees
+    # elevation (measured) - the auto-computed default must crop well
+    # below the sensor's full 52-degree upper bound for it.
     from rangeimage.terrain import LIVOX_MID360_V_FOV
 
     dataset = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16)
-    assert dataset.v_fov == (-7.0, 15.0)
+    assert dataset.v_fov[1] < 20.0
     assert dataset.v_fov != LIVOX_MID360_V_FOV
+
+
+@requires_gazebo_simulation
+def test_terrain_dataset_auto_v_fov_covers_arch2025_real_structure():
+    # arch2025's path ends near real rock structure that's hit up to
+    # ~51.8 degrees elevation - a world-agnostic fixed crop silently
+    # clipped this (the bug this test guards against). The auto-computed
+    # default must cover it, not just assume every world is flat.
+    dataset = TerrainRangeImageDataset(worlds=("arch2025",), width=80, height=16)
+    assert dataset.v_fov[1] > 45.0
 
 
 @requires_gazebo_simulation
