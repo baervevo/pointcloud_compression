@@ -5,3 +5,6 @@ __pycache__/
 output/
 .superpowers/
 *.egg-info/
+runs/
+checkpoint.pt
+terrain_output/
