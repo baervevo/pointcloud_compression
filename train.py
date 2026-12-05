@@ -1,0 +1,133 @@
+"""Training loop for RangeImageAutoencoder, built to make weight and
+gradient behavior visible, not just the loss curve.
+
+Every epoch, logs to TensorBoard:
+- the running scalar training loss (every step)
+- a histogram of every trainable parameter (weight and bias) per layer
+- a histogram of every parameter's gradient per layer
+- a sample's range channel next to its current reconstruction
+
+Usage: ``python train.py [--epochs 10] [--log-dir runs] ...``
+"""
+
+from __future__ import annotations
+
+import argparse
+
+import torch
+from torch.utils.data import DataLoader
+from torch.utils.tensorboard import SummaryWriter
+
+from model.rangeimage_autoencoder import RangeImageAutoencoder
+from rangeimage.dataset import RangeImageDataset
+from rangeimage.losses import masked_mse_loss
+
+
+def _normalize_for_display(image: torch.Tensor) -> torch.Tensor:
+    """Per-image min-max normalize to [0, 1] for TensorBoard image logging."""
+    low = image.amin(dim=(-2, -1), keepdim=True)
+    high = image.amax(dim=(-2, -1), keepdim=True)
+    span = (high - low).clamp(min=1e-6)
+    return (image - low) / span
+
+
+def train(
+    width: int = 180,
+    height: int = 64,
+    num_samples: int = 32,
+    batch_size: int = 4,
+    epochs: int = 5,
+    latent_channels: int = 8,
+    lr: float = 1e-3,
+    log_dir: str = "runs",
+    checkpoint_path: str = "checkpoint.pt",
+    seed: int = 0,
+) -> float:
+    """Train the autoencoder; returns the final epoch's mean loss."""
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    dataset = RangeImageDataset(width, height, num_samples, base_seed=seed)
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+
+    model = RangeImageAutoencoder(in_channels=5, latent_channels=latent_channels).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    writer = SummaryWriter(log_dir=log_dir)
+
+    global_step = 0
+    final_epoch_loss = float("nan")
+
+    for epoch in range(epochs):
+        epoch_losses = []
+        for batch in loader:
+            batch = batch.to(device)
+            mask = batch[:, 1:2]
+
+            optimizer.zero_grad()
+            recon, _ = model(batch)
+            loss = masked_mse_loss(recon, batch, mask)
+            loss.backward()
+            optimizer.step()
+
+            writer.add_scalar("loss/train", loss.item(), global_step)
+            epoch_losses.append(loss.item())
+            global_step += 1
+
+        for name, param in model.named_parameters():
+            writer.add_histogram(f"weights/{name}", param, epoch)
+            if param.grad is not None:
+                writer.add_histogram(f"grads/{name}", param.grad, epoch)
+
+        sample_batch = next(iter(loader)).to(device)
+        with torch.no_grad():
+            sample_recon, _ = model(sample_batch)
+        writer.add_images(
+            "reconstruction/range_original",
+            _normalize_for_display(sample_batch[:, 0:1]),
+            epoch,
+        )
+        writer.add_images(
+            "reconstruction/range_reconstructed",
+            _normalize_for_display(sample_recon[:, 0:1]),
+            epoch,
+        )
+
+        final_epoch_loss = sum(epoch_losses) / len(epoch_losses)
+
+    writer.close()
+    torch.save(model.state_dict(), checkpoint_path)
+
+    return final_epoch_loss
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--width", type=int, default=180)
+    parser.add_argument("--height", type=int, default=64)
+    parser.add_argument("--num-samples", type=int, default=32)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--latent-channels", type=int, default=8)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--log-dir", default="runs")
+    parser.add_argument("--checkpoint-path", default="checkpoint.pt")
+    parser.add_argument("--seed", type=int, default=0)
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    args = _parse_args()
+    final_loss = train(
+        width=args.width,
+        height=args.height,
+        num_samples=args.num_samples,
+        batch_size=args.batch_size,
+        epochs=args.epochs,
+        latent_channels=args.latent_channels,
+        lr=args.lr,
+        log_dir=args.log_dir,
+        checkpoint_path=args.checkpoint_path,
+        seed=args.seed,
+    )
+    print(f"Final epoch mean loss: {final_loss:.6f}")
+    print(f"TensorBoard logs: {args.log_dir}")
+    print(f"Checkpoint saved: {args.checkpoint_path}")
