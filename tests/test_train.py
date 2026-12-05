@@ -1,8 +1,15 @@
 from pathlib import Path
 
+import pytest
 import torch
 
+from rangeimage.terrain import DEFAULT_GAZEBO_SIMULATION_ROOT
 from train import train
+
+requires_gazebo_simulation = pytest.mark.skipif(
+    not DEFAULT_GAZEBO_SIMULATION_ROOT.exists(),
+    reason="~/git/core/gazebo_simulation not present on this machine",
+)
 
 
 def test_train_runs_and_logs(tmp_path):
@@ -30,6 +37,27 @@ def test_train_runs_and_logs(tmp_path):
     assert checkpoint_path.exists()
     state_dict = torch.load(checkpoint_path, weights_only=True)
     assert "encoder.0.weight" in state_dict
+
+
+@requires_gazebo_simulation
+def test_train_runs_with_terrain_worlds(tmp_path):
+    log_dir = tmp_path / "runs"
+    checkpoint_path = tmp_path / "checkpoint.pt"
+
+    final_loss = train(
+        width=20,
+        height=8,
+        batch_size=2,
+        epochs=2,
+        latent_channels=4,
+        log_dir=str(log_dir),
+        checkpoint_path=str(checkpoint_path),
+        seed=0,
+        worlds=("erc2026",),
+    )
+
+    assert torch.isfinite(torch.tensor(final_loss))
+    assert checkpoint_path.exists()
 
 
 def test_train_logs_same_visualization_sample_every_epoch(tmp_path):

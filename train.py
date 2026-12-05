@@ -21,6 +21,7 @@ from torch.utils.tensorboard import SummaryWriter
 from model.rangeimage_autoencoder import RangeImageAutoencoder
 from rangeimage.dataset import RangeImageDataset
 from rangeimage.losses import masked_mse_loss
+from rangeimage.terrain_dataset import TerrainRangeImageDataset
 
 
 def _normalize_for_display(image: torch.Tensor) -> torch.Tensor:
@@ -42,12 +43,23 @@ def train(
     log_dir: str = "runs",
     checkpoint_path: str = "checkpoint.pt",
     seed: int = 0,
+    worlds: tuple[str, ...] | None = None,
 ) -> float:
-    """Train the autoencoder; returns the final epoch's mean loss."""
+    """Train the autoencoder; returns the final epoch's mean loss.
+
+    `worlds`, if given, swaps the synthetic-room `RangeImageDataset` for
+    `TerrainRangeImageDataset` over those real Gazebo terrain worlds -
+    same `(5, H, W)` tensor shape either way, so nothing else about the
+    training loop changes. `num_samples` is ignored for terrain data:
+    the dataset's length is the concatenated driving paths' length.
+    """
     torch.manual_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    dataset = RangeImageDataset(width, height, num_samples, base_seed=seed)
+    if worlds is not None:
+        dataset = TerrainRangeImageDataset(worlds, width, height, base_seed=seed)
+    else:
+        dataset = RangeImageDataset(width, height, num_samples, base_seed=seed)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
     # One fixed sample, drawn once: watching reconstruction quality
     # change over epochs requires watching the *same* input each time,
@@ -116,6 +128,13 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--log-dir", default="runs")
     parser.add_argument("--checkpoint-path", default="checkpoint.pt")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--worlds",
+        nargs="+",
+        default=None,
+        help="Real Gazebo terrain worlds to train on instead of the synthetic room "
+        "(e.g. --worlds erc2026 arch2025). Requires ~/git/core/gazebo_simulation.",
+    )
     return parser.parse_args()
 
 
@@ -132,6 +151,7 @@ if __name__ == "__main__":
         log_dir=args.log_dir,
         checkpoint_path=args.checkpoint_path,
         seed=args.seed,
+        worlds=tuple(args.worlds) if args.worlds else None,
     )
     print(f"Final epoch mean loss: {final_loss:.6f}")
     print(f"TensorBoard logs: {args.log_dir}")
