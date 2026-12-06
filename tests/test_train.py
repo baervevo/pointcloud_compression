@@ -39,6 +39,29 @@ def test_train_runs_and_logs(tmp_path):
     assert "encoder.0.conv.weight" in state_dict
 
 
+def test_train_logs_real_bits_per_pixel(tmp_path):
+    from tensorboard.backend.event_processing import event_accumulator
+
+    log_dir = tmp_path / "runs"
+    train(
+        width=20,
+        height=8,
+        num_samples=4,
+        batch_size=2,
+        epochs=2,
+        latent_channels=4,
+        log_dir=str(log_dir),
+        checkpoint_path=str(tmp_path / "checkpoint.pt"),
+        seed=0,
+    )
+
+    ea = event_accumulator.EventAccumulator(str(log_dir))
+    ea.Reload()
+    bpp_events = ea.Scalars("compression/bits_per_pixel")
+    assert len(bpp_events) == 1
+    assert bpp_events[0].value > 0
+
+
 def test_train_runs_with_range_normals_grad_loss(tmp_path):
     log_dir = tmp_path / "runs"
     checkpoint_path = tmp_path / "checkpoint.pt"
