@@ -12,8 +12,8 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import Dataset
 import tqdm
+from torch.utils.data import Dataset
 
 from rangeimage.channels import build_multichannel_image
 from rangeimage.terrain import (

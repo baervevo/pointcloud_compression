@@ -36,7 +36,7 @@ def test_train_runs_and_logs(tmp_path):
 
     assert checkpoint_path.exists()
     state_dict = torch.load(checkpoint_path, weights_only=True)
-    assert "encoder.0.weight" in state_dict
+    assert "encoder.0.conv.weight" in state_dict
 
 
 @requires_gazebo_simulation

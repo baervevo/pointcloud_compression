@@ -74,42 +74,47 @@ def train(
 
     global_step = 0
     final_epoch_loss = float("nan")
+    total_steps = epochs * len(loader)
 
-    for epoch in tqdm.tqdm(range(epochs), desc="Training"):
-        epoch_losses = []
-        for batch in loader:
-            batch = batch.to(device)
-            mask = batch[:, 1:2]
+    with tqdm.tqdm(total=total_steps, desc="Training", unit="step") as progress:
+        for epoch in range(epochs):
+            epoch_losses = []
+            for batch in loader:
+                batch = batch.to(device)
+                mask = batch[:, 1:2]
 
-            optimizer.zero_grad()
-            recon, _ = model(batch)
-            loss = masked_mse_loss(recon, batch, mask)
-            loss.backward()
-            optimizer.step()
+                optimizer.zero_grad()
+                recon, _ = model(batch)
+                loss = masked_mse_loss(recon, batch, mask)
+                loss.backward()
+                optimizer.step()
 
-            writer.add_scalar("loss/train", loss.item(), global_step)
-            epoch_losses.append(loss.item())
-            global_step += 1
+                loss_value = loss.item()
+                writer.add_scalar("loss/train", loss_value, global_step)
+                epoch_losses.append(loss_value)
+                global_step += 1
+                progress.set_postfix(epoch=f"{epoch + 1}/{epochs}", loss=f"{loss_value:.4f}")
+                progress.update(1)
 
-        for name, param in model.named_parameters():
-            writer.add_histogram(f"weights/{name}", param, epoch)
-            if param.grad is not None:
-                writer.add_histogram(f"grads/{name}", param.grad, epoch)
+            for name, param in model.named_parameters():
+                writer.add_histogram(f"weights/{name}", param, epoch)
+                if param.grad is not None:
+                    writer.add_histogram(f"grads/{name}", param.grad, epoch)
 
-        with torch.no_grad():
-            sample_recon, _ = model(visualization_batch)
-        writer.add_images(
-            "reconstruction/range_original",
-            _normalize_for_display(visualization_batch[:, 0:1]),
-            epoch,
-        )
-        writer.add_images(
-            "reconstruction/range_reconstructed",
-            _normalize_for_display(sample_recon[:, 0:1]),
-            epoch,
-        )
+            with torch.no_grad():
+                sample_recon, _ = model(visualization_batch)
+            writer.add_images(
+                "reconstruction/range_original",
+                _normalize_for_display(visualization_batch[:, 0:1]),
+                epoch,
+            )
+            writer.add_images(
+                "reconstruction/range_reconstructed",
+                _normalize_for_display(sample_recon[:, 0:1]),
+                epoch,
+            )
 
-        final_epoch_loss = sum(epoch_losses) / len(epoch_losses)
+            final_epoch_loss = sum(epoch_losses) / len(epoch_losses)
 
     writer.close()
     torch.save(model.state_dict(), checkpoint_path)
