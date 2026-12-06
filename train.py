@@ -36,7 +36,7 @@ def _normalize_for_display(image: torch.Tensor) -> torch.Tensor:
 def train(
     width: int = 180,
     height: int = 64,
-    num_samples: int = 32,
+    num_samples: int = 128,
     batch_size: int = 4,
     epochs: int = 5,
     latent_channels: int = 8,
@@ -126,7 +126,7 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--width", type=int, default=180)
     parser.add_argument("--height", type=int, default=64)
-    parser.add_argument("--num-samples", type=int, default=32)
+    parser.add_argument("--num-samples", type=int, default=128)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--latent-channels", type=int, default=8)
