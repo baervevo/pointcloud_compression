@@ -17,6 +17,7 @@ import argparse
 import torch
 from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
+import tqdm
 
 from model.rangeimage_autoencoder import RangeImageAutoencoder
 from rangeimage.dataset import RangeImageDataset
@@ -74,7 +75,7 @@ def train(
     global_step = 0
     final_epoch_loss = float("nan")
 
-    for epoch in range(epochs):
+    for epoch in tqdm.tqdm(range(epochs), desc="Training"):
         epoch_losses = []
         for batch in loader:
             batch = batch.to(device)

@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch.utils.data import Dataset
+import tqdm
 
 from rangeimage.channels import build_multichannel_image
 from rangeimage.terrain import (
@@ -57,7 +58,7 @@ class TerrainRangeImageDataset(Dataset):
 
         self._meshes = {}
         self._flat_index: list[tuple[str, tuple[float, float, float, float]]] = []
-        for world in worlds:
+        for world in tqdm.tqdm(worlds, desc="Worlds"):
             mesh = load_terrain_mesh(world, gazebo_simulation_root)
             self._meshes[world] = mesh
             path = generate_rover_path(world, mesh, gazebo_simulation_root=gazebo_simulation_root)
@@ -69,7 +70,7 @@ class TerrainRangeImageDataset(Dataset):
 
     def _auto_compute_v_fov(self, margin_deg: float) -> tuple[float, float]:
         max_elevation_deg = LIVOX_MID360_V_FOV[0]
-        for world, pose in self._flat_index:
+        for world, pose in tqdm.tqdm(self._flat_index, desc="Determining minimum effective vertical FOV"):
             mesh = self._meshes[world]
             points = cast_terrain_scan(
                 mesh,
