@@ -176,3 +176,20 @@ def test_interior_point_grid_resolution_scales_with_step():
     coarse = generate_rover_path("lava_tube", mesh, step=10.0)
     fine = generate_rover_path("lava_tube", mesh, step=2.0)
     assert len(fine) > len(coarse)
+
+
+@requires_gazebo_simulation
+def test_a_single_spurious_interior_point_does_not_hijack_an_open_world_path():
+    # Regression test for a real failure found while checking denser
+    # steps: at step=0.5, arch2025 (an open field with one tall real
+    # structure elsewhere, not here) has exactly one grid cell that
+    # clears the interior test (1.32m clearance, barely above the 1.2m
+    # noise floor - a single isolated point, not a real contiguous
+    # passage like lava_tube's 45+ or airlock's 52+). Before this fix,
+    # that one point alone made generate_rover_path treat the whole
+    # world as "enclosed," collapsing its path to a single waypoint
+    # instead of the sane straight line a reasonable person expects for
+    # an open field.
+    mesh = load_terrain_mesh("arch2025")
+    path = generate_rover_path("arch2025", mesh, step=0.5)
+    assert len(path) > 10

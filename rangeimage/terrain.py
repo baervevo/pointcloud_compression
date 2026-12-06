@@ -179,6 +179,16 @@ def _straight_line_across_footprint(
     return waypoints
 
 
+# A real enclosed passage's interior-point grid search finds dozens of
+# points (lava_tube: 45+, airlock: 52+ at the default step); a single
+# isolated point or two that happens to clear the clearance test (e.g.
+# a 1.32m clearance found at one cell in arch2025, an open field, at a
+# fine grid resolution - mesh triangulation noise, not a real passage)
+# is not a passable structure and must not hijack generate_rover_path
+# into a degenerate near-empty "path."
+_MIN_INTERIOR_POINTS_FOR_A_REAL_PASSAGE = 5
+
+
 def _is_interior_point(
     mesh: trimesh.Trimesh,
     x: float,
@@ -302,7 +312,7 @@ def generate_rover_path(
         xy_yaw = _resample_closed_polygon(vertices, step)
     else:
         interior_points = _find_interior_points(mesh, step)
-        if interior_points:
+        if len(interior_points) >= _MIN_INTERIOR_POINTS_FOR_A_REAL_PASSAGE:
             ordered = _order_by_nearest_neighbor(interior_points)
             xy_yaw = _xy_yaw_from_ordered_points(ordered)
         else:
