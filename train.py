@@ -21,7 +21,7 @@ import tqdm
 
 from model.rangeimage_autoencoder import RangeImageAutoencoder
 from rangeimage.dataset import RangeImageDataset
-from rangeimage.losses import masked_mse_loss
+from rangeimage.losses import build_valid_mask_from_occupancy, masked_mse_loss, range_normals_grad_loss
 from rangeimage.terrain_dataset import TerrainRangeImageDataset
 
 
@@ -46,6 +46,7 @@ def train(
     seed: int = 0,
     worlds: tuple[str, ...] | None = None,
     terrain_step: float = 2.0,
+    loss_fn: str = "masked_mse",
 ) -> float:
     """Train the autoencoder; returns the final epoch's mean loss.
 
@@ -54,6 +55,12 @@ def train(
     same `(5, H, W)` tensor shape either way, so nothing else about the
     training loop changes. `num_samples` is ignored for terrain data:
     the dataset's length is the concatenated driving paths' length.
+
+    `loss_fn` chooses between `"masked_mse"` (default, plain per-pixel
+    MSE over occupied positions) and `"range_normals_grad"` (adds range
+    gradient-matching and a cosine loss on the normals channels,
+    weighted more heavily toward getting edges/surface orientation
+    right rather than only minimizing raw per-pixel error).
     """
     torch.manual_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -78,16 +85,29 @@ def train(
             epoch_losses = []
             for batch in loader:
                 batch = batch.to(device)
-                mask = batch[:, 1:2]
 
                 optimizer.zero_grad()
                 recon, _ = model(batch)
-                loss = masked_mse_loss(recon, batch, mask)
+
+                if loss_fn == "masked_mse":
+                    mask = batch[:, 1:2]
+                    loss = masked_mse_loss(recon, batch, mask)
+                    sub_losses = {}
+                elif loss_fn == "range_normals_grad":
+                    mask = build_valid_mask_from_occupancy(batch)
+                    result = range_normals_grad_loss(recon, batch, mask)
+                    loss = result["loss"]
+                    sub_losses = {k: v for k, v in result.items() if k not in ("loss", "total")}
+                else:
+                    raise ValueError(f"Unknown loss_fn: {loss_fn!r}")
+
                 loss.backward()
                 optimizer.step()
 
                 loss_value = loss.item()
                 writer.add_scalar("loss/train", loss_value, global_step)
+                for name, value in sub_losses.items():
+                    writer.add_scalar(f"loss/{name}", value.item(), global_step)
                 epoch_losses.append(loss_value)
                 global_step += 1
                 progress.set_postfix(epoch=f"{epoch + 1}/{epochs}", loss=f"{loss_value:.4f}")
@@ -145,6 +165,14 @@ def _parse_args() -> argparse.Namespace:
         help="Driving-path waypoint spacing in meters for --worlds; smaller gives "
         "more, denser samples per world (ignored for the synthetic room).",
     )
+    parser.add_argument(
+        "--loss",
+        choices=("masked_mse", "range_normals_grad"),
+        default="masked_mse",
+        help="masked_mse: plain per-pixel MSE over occupied positions. "
+        "range_normals_grad: adds range gradient-matching and a cosine "
+        "loss on the normals channels.",
+    )
     return parser.parse_args()
 
 
@@ -163,6 +191,7 @@ if __name__ == "__main__":
         seed=args.seed,
         worlds=tuple(args.worlds) if args.worlds else None,
         terrain_step=args.terrain_step,
+        loss_fn=args.loss,
     )
     print(f"Final epoch mean loss: {final_loss:.6f}")
     print(f"TensorBoard logs: {args.log_dir}")
