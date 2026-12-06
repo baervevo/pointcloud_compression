@@ -69,3 +69,10 @@ def test_terrain_dataset_v_fov_is_overridable():
     )
     sample = dataset[0]
     assert sample.shape == (5, 16, 80)
+
+
+@requires_gazebo_simulation
+def test_terrain_dataset_step_controls_sample_count():
+    coarse = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16, step=2.0)
+    fine = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16, step=1.0)
+    assert len(fine) > len(coarse)

@@ -45,6 +45,7 @@ def train(
     checkpoint_path: str = "checkpoint.pt",
     seed: int = 0,
     worlds: tuple[str, ...] | None = None,
+    terrain_step: float = 2.0,
 ) -> float:
     """Train the autoencoder; returns the final epoch's mean loss.
 
@@ -58,14 +59,10 @@ def train(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if worlds is not None:
-        dataset = TerrainRangeImageDataset(worlds, width, height, base_seed=seed)
+        dataset = TerrainRangeImageDataset(worlds, width, height, base_seed=seed, step=terrain_step)
     else:
         dataset = RangeImageDataset(width, height, num_samples, base_seed=seed)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
-    # One fixed sample, drawn once: watching reconstruction quality
-    # change over epochs requires watching the *same* input each time,
-    # not a freshly reshuffled batch that could just be an easier or
-    # harder draw.
     visualization_batch = next(iter(DataLoader(dataset, batch_size=batch_size))).to(device)
 
     model = RangeImageAutoencoder(in_channels=5, latent_channels=latent_channels).to(device)
@@ -141,6 +138,13 @@ def _parse_args() -> argparse.Namespace:
         help="Real Gazebo terrain worlds to train on instead of the synthetic room "
         "(e.g. --worlds erc2026 arch2025). Requires ~/git/core/gazebo_simulation.",
     )
+    parser.add_argument(
+        "--terrain-step",
+        type=float,
+        default=2.0,
+        help="Driving-path waypoint spacing in meters for --worlds; smaller gives "
+        "more, denser samples per world (ignored for the synthetic room).",
+    )
     return parser.parse_args()
 
 
@@ -158,6 +162,7 @@ if __name__ == "__main__":
         checkpoint_path=args.checkpoint_path,
         seed=args.seed,
         worlds=tuple(args.worlds) if args.worlds else None,
+        terrain_step=args.terrain_step,
     )
     print(f"Final epoch mean loss: {final_loss:.6f}")
     print(f"TensorBoard logs: {args.log_dir}")

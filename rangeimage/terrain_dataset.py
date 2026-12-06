@@ -35,11 +35,17 @@ class TerrainRangeImageDataset(Dataset):
         width: int = 320,
         height: int = 64,
         base_seed: int = 0,
+        step: float = 2.0,
         v_fov: tuple[float, float] | None = None,
         v_fov_margin_deg: float = 3.0,
         gazebo_simulation_root: Path = DEFAULT_GAZEBO_SIMULATION_ROOT,
     ) -> None:
-        """`v_fov`, left `None`, is measured from the requested worlds'
+        """`step` is the driving path's waypoint spacing in meters
+        (passed straight through to `generate_rover_path`): a smaller
+        `step` gives more, denser samples along each requested world's
+        real path.
+
+        `v_fov`, left `None`, is measured from the requested worlds'
         own real driving paths rather than guessed once from a few
         worlds: a flat, open world's real max hit elevation is a few
         degrees (so its images crop out the permanently-empty upper
@@ -61,7 +67,9 @@ class TerrainRangeImageDataset(Dataset):
         for world in tqdm.tqdm(worlds, desc="Worlds"):
             mesh = load_terrain_mesh(world, gazebo_simulation_root)
             self._meshes[world] = mesh
-            path = generate_rover_path(world, mesh, gazebo_simulation_root=gazebo_simulation_root)
+            path = generate_rover_path(
+                world, mesh, step=step, gazebo_simulation_root=gazebo_simulation_root
+            )
             self._flat_index.extend((world, pose) for pose in path)
 
         self.v_fov = (
