@@ -57,10 +57,18 @@ class TerrainRangeImageDataset(Dataset):
         a hardcoded 15-degree default). `cast_terrain_scan`'s own
         default stays the full sensor spec; only this dataset narrows
         it, and only by what the requested worlds actually need.
+
+        Each index's generated sample is cached in memory after its
+        first access - the output is a deterministic function of
+        `(world, pose, width, height, v_fov, base_seed + index)`, so
+        repeated access to the same index (every training epoch hits
+        the same indices, just reshuffled) would otherwise re-run the
+        same ray-casting from scratch every single epoch.
         """
         self.width = width
         self.height = height
         self.base_seed = base_seed
+        self._sample_cache: dict[int, torch.Tensor] = {}
 
         self._meshes = {}
         self._flat_index: list[tuple[str, tuple[float, float, float, float]]] = []
@@ -103,6 +111,10 @@ class TerrainRangeImageDataset(Dataset):
         return len(self._flat_index)
 
     def __getitem__(self, index: int) -> torch.Tensor:
+        cached = self._sample_cache.get(index)
+        if cached is not None:
+            return cached
+
         world, pose = self._flat_index[index]
         mesh = self._meshes[world]
 
@@ -125,4 +137,6 @@ class TerrainRangeImageDataset(Dataset):
         )
         image = np.nan_to_num(image, nan=0.0)
 
-        return torch.from_numpy(image).permute(2, 0, 1).contiguous().float()
+        sample = torch.from_numpy(image).permute(2, 0, 1).contiguous().float()
+        self._sample_cache[index] = sample
+        return sample

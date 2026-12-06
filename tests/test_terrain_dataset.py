@@ -76,3 +76,30 @@ def test_terrain_dataset_step_controls_sample_count():
     coarse = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16, step=2.0)
     fine = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16, step=1.0)
     assert len(fine) > len(coarse)
+
+
+@requires_gazebo_simulation
+def test_terrain_dataset_caches_generated_samples(monkeypatch):
+    # Repeated access to the same index (every epoch of training hits
+    # the same indices, just reshuffled) must not re-run the expensive
+    # ray-casting - it's deterministic by seed, so a second call for the
+    # same index can only ever reproduce the same tensor.
+    import rangeimage.terrain_dataset as terrain_dataset_module
+
+    call_count = 0
+    original_cast_terrain_scan = terrain_dataset_module.cast_terrain_scan
+
+    def counting_cast_terrain_scan(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return original_cast_terrain_scan(*args, **kwargs)
+
+    monkeypatch.setattr(terrain_dataset_module, "cast_terrain_scan", counting_cast_terrain_scan)
+
+    dataset = TerrainRangeImageDataset(worlds=("erc2026",), width=80, height=16)
+    call_count = 0  # reset: __init__'s own v_fov measurement pass also calls it
+
+    first = dataset[0]
+    second = dataset[0]
+    assert call_count == 1
+    assert torch.equal(first, second)
