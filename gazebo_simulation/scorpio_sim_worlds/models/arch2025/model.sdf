@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- ARCh 2025 terrain in scan coordinates (tools/terrain_from_point_cloud.py). 2.5D: overhangs are solid. -->
+<sdf version="1.9">
+  <model name="arch2025">
+    <static>true</static>
+    <link name="link">
+      <visual name="visual">
+        <geometry>
+          <mesh><uri>model://arch2025/meshes/arch2025_visual.glb</uri></mesh>
+        </geometry>
+      </visual>
+      <collision name="collision">
+        <geometry>
+          <mesh><uri>model://arch2025/meshes/arch2025_collision.stl</uri></mesh>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,6 @@
+# One plain material for this model's OBJ meshes (the SDF sets the colours); it only keeps Gazebo's
+# OBJ loader from warning about shapes without a material
+newmtl default
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0

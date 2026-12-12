@@ -1,0 +1,112 @@
+<?xml version="1.0"?>
+<!-- The Unity ARC2026 scene's lava tube at 0.8 scale (mesh from tools/arc2026_field.py), meant to sit in a
+  trench. Tags: ARUCO_ORIGINAL id 269 at both ends, as in the scene (though an exit image, id 67, exists). -->
+<sdf version="1.9">
+  <model name="lava_tube">
+    <static>true</static>
+    <link name="link">
+      <visual name="tube">
+        <pose>0.8737 -1.3325 -1.2192 0 0 -2.3680</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/lava_tube.obj</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.8 0.8 0.8 1</ambient>
+          <diffuse>0.8 0.8 0.8 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr><metal>
+            <albedo_map>model://lava_tube/materials/textures/regolith.jpg</albedo_map>
+            <roughness>1.0</roughness>
+            <metalness>0.0</metalness>
+          </metal></pbr>
+        </material>
+      </visual>
+      <collision name="tube_collision">
+        <pose>0.8737 -1.3325 -1.2192 0 0 -2.3680</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/lava_tube.obj</uri></mesh>
+        </geometry>
+      </collision>
+      <visual name="tag_entrance_left_panel">
+        <pose>8.6240 -5.1817 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_entrance_left_panel_collision">
+        <pose>8.6240 -5.1817 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_entrance_left_marker">
+        <pose>8.6298 -5.1801 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/aruco_marker.obj</uri><scale>0.2425 0.2425 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://lava_tube/materials/textures/aruco_original_269.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="tag_entrance_right_panel">
+        <pose>8.0040 -2.9172 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_entrance_right_panel_collision">
+        <pose>8.0040 -2.9172 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_entrance_right_marker">
+        <pose>8.0098 -2.9156 0.2235 -1.5708 0 -1.3029</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/aruco_marker.obj</uri><scale>0.2425 0.2425 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://lava_tube/materials/textures/aruco_original_269.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="tag_exit_left_panel">
+        <pose>-3.7608 5.2848 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry><box><size>0.2854 0.2854 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_exit_left_panel_collision">
+        <pose>-3.7608 5.2848 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry><box><size>0.2854 0.2854 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_exit_left_marker">
+        <pose>-3.7598 5.2788 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/aruco_marker.obj</uri><scale>0.2425 0.2425 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://lava_tube/materials/textures/aruco_original_269.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="tag_exit_right_panel">
+        <pose>-1.9183 5.5681 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_exit_right_panel_collision">
+        <pose>-1.9183 5.5681 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry><box><size>0.2853 0.2853 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_exit_right_marker">
+        <pose>-1.9174 5.5622 0.2235 -1.5708 0 -2.9882</pose>
+        <geometry>
+          <mesh><uri>model://lava_tube/meshes/aruco_marker.obj</uri><scale>0.2425 0.2425 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://lava_tube/materials/textures/aruco_original_269.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

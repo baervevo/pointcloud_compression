@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- The Unity ARC2026 terrain, made smaller, in the arc2026 world frame (tools/arc2026_field.py) -->
+<sdf version="1.9">
+  <model name="arc2026">
+    <static>true</static>
+    <link name="link">
+      <visual name="visual">
+        <geometry>
+          <mesh><uri>model://arc2026/meshes/arc2026_visual.glb</uri></mesh>
+        </geometry>
+      </visual>
+      <collision name="collision">
+        <geometry>
+          <mesh><uri>model://arc2026/meshes/arc2026_collision.stl</uri></mesh>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+    </link>
+  </model>
+</sdf>

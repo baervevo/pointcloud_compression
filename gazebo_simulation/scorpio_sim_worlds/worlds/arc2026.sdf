@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- The Unity simulation's ARC2026 field (tools/world_from_unity.py, tools/arc2026_field.py), made smaller.
+  World frame = Unity's with y and z swapped (x east, y north).
+  No <plugin> elements: Gazebo loads its default systems, so no version-specific names here. -->
+<sdf version="1.9" xmlns:scorpio="https://wiki.knscorpio.cc/gazebo_simulation">
+  <world name="arc2026">
+    <!-- The Unity scene's start, in the airlock corridor facing north -->
+    <scorpio:spawn>0 0 0.08 1.5708</scorpio:spawn>
+
+    <physics name="3ms" type="dart">
+      <max_step_size>0.003</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <!-- GNSS origin: autonomy.yaml's simulation reference_gps_*, the same in every world -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>51.1031312</latitude_deg>
+      <longitude_deg>17.0861295</longitude_deg>
+      <elevation>0.0</elevation>
+      <heading_deg>0.0</heading_deg>
+    </spherical_coordinates>
+
+    <gravity>0 0 -9.81</gravity>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.7 0.8 0.9 1</background>
+      <shadows>true</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.322 0.556 -0.765</direction>
+    </light>
+
+    <!-- Its edge is on a berm out of reach, so no ground plane around it -->
+    <include>
+      <uri>model://arc2026</uri>
+    </include>
+
+    <!-- The structures, where the Unity scene has them (its "Real tubsko" and "Airlock" groups), in the
+         trench and the pit the terrain has for them -->
+    <include>
+      <uri>model://lava_tube</uri>
+      <pose>-10.2 13.41 0 0 0 -0.871333</pose>
+    </include>
+    <include>
+      <uri>model://airlock</uri>
+      <pose>-0.956 -1.305 0 0 0 1.570796</pose>
+    </include>
+  </world>
+</sdf>

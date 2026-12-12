@@ -1,0 +1,92 @@
+<?xml version="1.0"?>
+<!-- The Unity ARC2026 scene's airlock (meshes from tools/arc2026_field.py). Meant to sit in dug-out
+  ground, not on flat ground. Tags: ARUCO_ORIGINAL id 297. -->
+<sdf version="1.9">
+  <model name="airlock">
+    <static>true</static>
+    <link name="link">
+      <visual name="corridor">
+        <pose>0 0 1.7800 0 0 0</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/airlock_corridor.obj</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.92 0.92 0.92 1</ambient>
+          <diffuse>0.92 0.92 0.92 1</diffuse>
+          <specular>0.1 0.1 0.1 1</specular>
+          <pbr><metal>
+            <roughness>0.8</roughness>
+            <metalness>0.0</metalness>
+          </metal></pbr>
+        </material>
+      </visual>
+      <collision name="corridor_collision">
+        <pose>0 0 1.7800 0 0 0</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/airlock_corridor.obj</uri></mesh>
+        </geometry>
+      </collision>
+      <visual name="dome">
+        <pose>-1.5800 -0.9900 -0.0800 0 0 -1.5708</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/airlock_dome.obj</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.92 0.92 0.92 1</ambient>
+          <diffuse>0.92 0.92 0.92 1</diffuse>
+          <specular>0.1 0.1 0.1 1</specular>
+          <pbr><metal>
+            <roughness>0.8</roughness>
+            <metalness>0.0</metalness>
+          </metal></pbr>
+        </material>
+      </visual>
+      <collision name="dome_collision">
+        <pose>-1.5800 -0.9900 -0.0800 0 0 -1.5708</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/airlock_dome.obj</uri></mesh>
+        </geometry>
+      </collision>
+      <visual name="tag_left_panel">
+        <pose>4.3730 -0.0380 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry><box><size>0.2500 0.2500 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_left_panel_collision">
+        <pose>4.3730 -0.0380 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry><box><size>0.2500 0.2500 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_left_marker">
+        <pose>4.3790 -0.0380 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/aruco_marker.obj</uri><scale>0.2125 0.2125 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://airlock/materials/textures/aruco_original_297.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="tag_right_panel">
+        <pose>4.3470 -1.9600 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry><box><size>0.2500 0.2500 0.01</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <collision name="tag_right_panel_collision">
+        <pose>4.3470 -1.9600 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry><box><size>0.2500 0.2500 0.01</size></box></geometry>
+      </collision>
+      <visual name="tag_right_marker">
+        <pose>4.3530 -1.9600 0.7070 -1.5708 0 -1.5708</pose>
+        <geometry>
+          <mesh><uri>model://airlock/meshes/aruco_marker.obj</uri><scale>0.2125 0.2125 1</scale></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <pbr><metal><albedo_map>model://airlock/materials/textures/aruco_original_297.jpg</albedo_map><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
