@@ -3,6 +3,9 @@ gradient behavior visible, not just the loss curve.
 
 Every epoch, logs to TensorBoard:
 - the running scalar training loss (every step)
+- the epoch-mean training loss and a held-out validation loss (once per
+  epoch, same objective, same `_compute_loss`), so overfitting shows up
+  directly as a widening gap between them
 - a histogram of every trainable parameter (weight and bias) per layer
 - a histogram of every parameter's gradient per layer
 - a sample's range channel next to its current reconstruction
@@ -13,6 +16,7 @@ Usage: ``python train.py [--epochs 10] [--log-dir runs] ...``
 from __future__ import annotations
 
 import argparse
+import itertools
 
 import torch
 from torch.utils.data import DataLoader
@@ -26,12 +30,42 @@ from rangeimage.losses import build_valid_mask_from_occupancy, masked_mse_loss, 
 from rangeimage.terrain_dataset import TerrainRangeImageDataset
 
 
+# Validation data reuses the training geometry (synthetic room, or terrain
+# driving-path poses) with an unseen noise/outlier realization - offset far
+# enough from any realistic `num_samples`/path length that the two seed
+# ranges never overlap.
+VALIDATION_SEED_OFFSET = 1_000_000
+_MAX_VALIDATION_BATCHES = 4
+
+
 def _normalize_for_display(image: torch.Tensor) -> torch.Tensor:
     """Per-image min-max normalize to [0, 1] for TensorBoard image logging."""
     low = image.amin(dim=(-2, -1), keepdim=True)
     high = image.amax(dim=(-2, -1), keepdim=True)
     span = (high - low).clamp(min=1e-6)
     return (image - low) / span
+
+
+def _compute_loss(
+    model: RangeImageAutoencoder, batch: torch.Tensor, loss_fn: str
+) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Forward `batch` and compute `loss_fn`'s loss - shared by the
+    training step and per-epoch validation so both measure the same
+    objective.
+    """
+    recon, _ = model(batch)
+    if loss_fn == "masked_mse":
+        mask = batch[:, 1:2]
+        loss = masked_mse_loss(recon, batch, mask)
+        sub_losses = {}
+    elif loss_fn == "range_normals_grad":
+        mask = build_valid_mask_from_occupancy(batch)
+        result = range_normals_grad_loss(recon, batch, mask)
+        loss = result["loss"]
+        sub_losses = {k: v for k, v in result.items() if k not in ("loss", "total")}
+    else:
+        raise ValueError(f"Unknown loss_fn: {loss_fn!r}")
+    return loss, sub_losses
 
 
 def train(
@@ -73,6 +107,16 @@ def train(
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
     visualization_batch = next(iter(DataLoader(dataset, batch_size=batch_size))).to(device)
 
+    if worlds is not None:
+        val_dataset = TerrainRangeImageDataset(
+            worlds, width, height, base_seed=seed + VALIDATION_SEED_OFFSET, step=terrain_step
+        )
+    else:
+        val_dataset = RangeImageDataset(
+            width, height, min(num_samples, 32), base_seed=seed + VALIDATION_SEED_OFFSET
+        )
+    val_loader = DataLoader(val_dataset, batch_size=batch_size)
+
     model = RangeImageAutoencoder(in_channels=5, latent_channels=latent_channels).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     writer = SummaryWriter(log_dir=log_dir)
@@ -88,19 +132,7 @@ def train(
                 batch = batch.to(device)
 
                 optimizer.zero_grad()
-                recon, _ = model(batch)
-
-                if loss_fn == "masked_mse":
-                    mask = batch[:, 1:2]
-                    loss = masked_mse_loss(recon, batch, mask)
-                    sub_losses = {}
-                elif loss_fn == "range_normals_grad":
-                    mask = build_valid_mask_from_occupancy(batch)
-                    result = range_normals_grad_loss(recon, batch, mask)
-                    loss = result["loss"]
-                    sub_losses = {k: v for k, v in result.items() if k not in ("loss", "total")}
-                else:
-                    raise ValueError(f"Unknown loss_fn: {loss_fn!r}")
+                loss, sub_losses = _compute_loss(model, batch, loss_fn)
 
                 loss.backward()
                 optimizer.step()
@@ -114,10 +146,23 @@ def train(
                 progress.set_postfix(epoch=f"{epoch + 1}/{epochs}", loss=f"{loss_value:.4f}")
                 progress.update(1)
 
+            epoch_mean_loss = sum(epoch_losses) / len(epoch_losses)
+            writer.add_scalar("loss/train_epoch", epoch_mean_loss, epoch)
+
             for name, param in model.named_parameters():
                 writer.add_histogram(f"weights/{name}", param, epoch)
                 if param.grad is not None:
                     writer.add_histogram(f"grads/{name}", param.grad, epoch)
+
+            model.eval()
+            val_losses = []
+            with torch.no_grad():
+                for val_batch in itertools.islice(val_loader, _MAX_VALIDATION_BATCHES):
+                    val_batch = val_batch.to(device)
+                    val_loss, _ = _compute_loss(model, val_batch, loss_fn)
+                    val_losses.append(val_loss.item())
+            model.train()
+            writer.add_scalar("loss/val", sum(val_losses) / len(val_losses), epoch)
 
             with torch.no_grad():
                 sample_recon, _ = model(visualization_batch)
@@ -132,7 +177,7 @@ def train(
                 epoch,
             )
 
-            final_epoch_loss = sum(epoch_losses) / len(epoch_losses)
+            final_epoch_loss = epoch_mean_loss
 
     with torch.no_grad():
         _, final_latent = model(visualization_batch)
