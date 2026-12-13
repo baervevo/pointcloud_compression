@@ -21,6 +21,7 @@ import math
 
 import numpy as np
 import torch
+import tqdm
 
 _SAFETY_MARGIN_BITS = 64
 
@@ -98,7 +99,7 @@ def encode(symbols: np.ndarray, histogram: dict[int, int]) -> bytes:
     n_bits = _precision_bits(len(symbols), histogram)
     low, high = 0, 1 << n_bits
 
-    for symbol in symbols:
+    for symbol in tqdm.tqdm(symbols, desc="Entropy-coding: encoding", leave=False):
         symbol_low, symbol_high = table.range_for(int(symbol))
         span = high - low
         high = low + span * symbol_high // table.total
@@ -131,7 +132,7 @@ def decode(data: bytes, histogram: dict[int, int], n_symbols: int) -> list[int]:
     low, high = 0, 1 << n_bits
 
     symbols = []
-    for _ in range(n_symbols):
+    for _ in tqdm.tqdm(range(n_symbols), desc="Entropy-coding: decoding", leave=False):
         span = high - low
         scaled_value = (code - low) * table.total // span
         symbol = table.symbol_for_scaled_value(scaled_value)

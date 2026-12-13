@@ -15,6 +15,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+import tqdm
 
 from rangeimage.projection import project_to_range_image
 from rangeimage.terrain import (
@@ -74,7 +75,7 @@ def main(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     saved_paths = []
-    for world in worlds:
+    for world in tqdm.tqdm(worlds, desc="Worlds"):
         mesh = load_terrain_mesh(world, gazebo_simulation_root)
         path = generate_rover_path(world, mesh, gazebo_simulation_root=gazebo_simulation_root)
         if not path:

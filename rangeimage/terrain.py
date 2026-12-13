@@ -17,9 +17,11 @@ without being overridable.
 
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 import numpy as np
+import tqdm
 import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
@@ -235,14 +237,18 @@ def _find_interior_points(
     (xmin, ymin, _), (xmax, ymax, _) = mesh.bounds
     grid_step = max(step / 4, 0.1)
 
+    xs = np.arange(xmin, xmax + grid_step, grid_step)
+    ys = np.arange(ymin, ymax + grid_step, grid_step)
+
     found = []
-    for x in np.arange(xmin, xmax + grid_step, grid_step):
-        for y in np.arange(ymin, ymax + grid_step, grid_step):
-            ground_z = ground_height(mesh, float(x), float(y))
-            if ground_z is None:
-                continue
-            if _is_interior_point(mesh, float(x), float(y), ground_z):
-                found.append((float(x), float(y), ground_z))
+    for x, y in tqdm.tqdm(
+        itertools.product(xs, ys), total=len(xs) * len(ys), desc="Interior-point search", leave=False
+    ):
+        ground_z = ground_height(mesh, float(x), float(y))
+        if ground_z is None:
+            continue
+        if _is_interior_point(mesh, float(x), float(y), ground_z):
+            found.append((float(x), float(y), ground_z))
     return found
 
 
@@ -319,7 +325,7 @@ def generate_rover_path(
             xy_yaw = _straight_line_across_footprint(mesh, step)
 
     path = []
-    for x, y, yaw_deg in xy_yaw:
+    for x, y, yaw_deg in tqdm.tqdm(xy_yaw, desc="Rover path ground heights", leave=False):
         height = ground_height(mesh, x, y)
         if height is None:
             continue

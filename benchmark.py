@@ -14,6 +14,8 @@ import argparse
 import time
 from dataclasses import dataclass
 
+import tqdm
+
 from rangeimage.projection import project_to_range_image
 from rangeimage.synthetic import generate_synthetic_scene
 
@@ -58,7 +60,7 @@ def run_benchmark(
     `repeats` runs (to reduce noise from scheduling/cache effects).
     """
     results = []
-    for label, width, height, oversample in presets:
+    for label, width, height, oversample in tqdm.tqdm(presets, desc="Benchmark presets"):
         generate_seconds, points = _time_it(
             lambda w=width, h=height, o=oversample: generate_synthetic_scene(
                 w, h, oversample=o, seed=seed
