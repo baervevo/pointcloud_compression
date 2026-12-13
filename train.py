@@ -25,7 +25,6 @@ import tqdm
 
 from model.rangeimage_autoencoder import RangeImageAutoencoder
 from rangeimage.dataset import RangeImageDataset
-from rangeimage.entropy_coding import measure_bits_per_pixel
 from rangeimage.losses import build_valid_mask_from_occupancy, masked_mse_loss, range_normals_grad_loss
 from rangeimage.terrain_dataset import TerrainRangeImageDataset
 
@@ -179,11 +178,6 @@ def train(
 
             final_epoch_loss = epoch_mean_loss
 
-    with torch.no_grad():
-        _, final_latent = model(visualization_batch)
-    bpp_result = measure_bits_per_pixel(final_latent, image_height=height, image_width=width)
-    writer.add_scalar("compression/bits_per_pixel", bpp_result["bits_per_pixel"], epochs)
-
     writer.close()
     torch.save(model.state_dict(), checkpoint_path)
 
@@ -245,5 +239,5 @@ if __name__ == "__main__":
         loss_fn=args.loss,
     )
     print(f"Final epoch mean loss: {final_loss:.6f}")
-    print(f"TensorBoard logs: {args.log_dir} (see compression/bits_per_pixel for the real, measured entropy-coded rate)")
+    print(f"TensorBoard logs: {args.log_dir}")
     print(f"Checkpoint saved: {args.checkpoint_path}")
